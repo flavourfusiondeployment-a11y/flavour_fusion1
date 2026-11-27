@@ -1,37 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import {
-  ArrowLeft,
-  ArrowRight,
-  CalendarCheck,
-  Check,
-  Loader2,
-  Mail,
-  MessageCircle,
-  Pencil,
-  Phone,
-  RotateCcw,
-  ThumbsDown,
-} from 'lucide-react'
-import {
-  business,
-  cuisines,
-  eventTypes,
-  guestRanges,
-  menuCategories,
-  whatsappHref,
-} from '../data/business'
+import { useNavigate } from 'react-router-dom'
+import { ArrowLeft, ArrowRight, Check, Pencil } from 'lucide-react'
+import { business, cuisines, eventTypes, guestRanges, menuCategories } from '../data/business'
+import { guestsFromRange, saveDraft, suggestFromWizard, type QuoteDraft } from '../lib/draft'
 import { onSelectEventType } from '../lib/events'
 import { gsap, prefersReducedMotion } from '../lib/gsap'
 import { SectionReveal } from './SectionReveal'
 
 /**
- * Where quote requests are sent: any endpoint that accepts a JSON POST and answers 2xx
- * (e.g. a Formspree form URL or your own API route). Set VITE_INQUIRY_ENDPOINT in `.env`.
- * Without it, the wizard still builds the full request and hands it to the team by WhatsApp,
- * email or phone — it never claims a request was sent when it wasn't.
+ * The home-page quote wizard collects the event and rough food preferences. Finishing it does not
+ * send anything: it hands the answers to the thali builder (/build-thali), which pins down the
+ * exact dishes and guest count and submits the request to the order system (api/quote).
  */
-const ENDPOINT = import.meta.env.VITE_INQUIRY_ENDPOINT as string | undefined
-
 type Data = {
   eventType: string
   date: string
@@ -44,7 +24,6 @@ type Data = {
   state: string
   location: string
   notes: string
-  company: string // honeypot
 }
 
 const EMPTY: Data = {
@@ -59,14 +38,9 @@ const EMPTY: Data = {
   state: '',
   location: '',
   notes: '',
-  company: '',
 }
 
 const STEPS = ['Date', 'Guests', 'Cuisine', 'Menu', 'Details'] as const
-
-type View = 'steps' | 'sending' | 'result' | 'talk' | 'declined'
-type Delivery = 'sent' | 'manual' | 'failed'
-type Booking = 'idle' | 'sending' | 'sent' | 'failed'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
@@ -119,48 +93,32 @@ function stepValue(i: number, d: Data) {
   return d.name
 }
 
-function summaryLines(d: Data) {
-  return [
-    ['Event', d.eventType || 'Not specified'],
-    ['Event date', formatDate(d.date)],
-    ['Guests', d.guests],
-    ['Cuisine', d.cuisines.join(', ')],
-    ['Selected menu', d.menu.join(', ')],
-    ['Location', [d.location, d.state].filter(Boolean).join(', ')],
-    ['Contact', `${d.name} · ${d.phone} · ${d.email}`],
-  ] as const
-}
-
-function requestMessage(d: Data, intro: string) {
-  const lines = summaryLines(d).map(([k, v]) => `${k}: ${v || '—'}`)
-  return [intro, '', ...lines, d.notes ? `Notes: ${d.notes}` : ''].filter((l) => l !== undefined).join('\n').trim()
-}
-
-async function post(payload: Record<string, unknown>) {
-  if (!ENDPOINT) throw new Error('No endpoint configured')
-  const res = await fetch(ENDPOINT, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ ...payload, source: 'fusion-flavour-website' }),
-  })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-}
-
-function payloadOf(d: Data) {
-  const { company: _honeypot, ...rest } = d
-  void _honeypot
-  return { ...rest, cuisines: rest.cuisines.join(', '), menu: rest.menu.join(', ') }
+function toDraft(d: Data): QuoteDraft {
+  const { base, items } = suggestFromWizard(d.cuisines, d.menu)
+  return {
+    eventType: d.eventType,
+    eventDate: d.date,
+    guestRange: d.guests,
+    guests: guestsFromRange(d.guests),
+    name: d.name.trim(),
+    phone: d.phone.trim(),
+    email: d.email.trim(),
+    state: d.state,
+    venue: d.location.trim(),
+    notes: d.notes.trim(),
+    cuisines: d.cuisines,
+    menu: d.menu,
+    base,
+    items,
+  }
 }
 
 export function QuoteWizard() {
+  const navigate = useNavigate()
   const [data, setData] = useState<Data>(EMPTY)
   const [step, setStep] = useState(0)
   const [errors, setErrors] = useState<Partial<Record<keyof Data, string>>>({})
-  const [view, setView] = useState<View>('steps')
-  const [delivery, setDelivery] = useState<Delivery>('manual')
-  const [booking, setBooking] = useState<Booking>('idle')
   const headingRef = useRef<HTMLHeadingElement>(null)
-  const inFlight = useRef(false)
   const firstRender = useRef(true)
   const stageRef = useRef<HTMLDivElement>(null)
   const prevStep = useRef(0)
@@ -179,7 +137,7 @@ export function QuoteWizard() {
     return () => {
       tween.kill()
     }
-  }, [step, view])
+  }, [step])
 
   useEffect(
     () =>
@@ -196,7 +154,7 @@ export function QuoteWizard() {
       return
     }
     headingRef.current?.focus({ preventScroll: true })
-  }, [step, view])
+  }, [step])
 
   const set = <K extends keyof Data>(key: K, value: Data[K]) => {
     setData((d) => ({ ...d, [key]: value }))
@@ -213,57 +171,13 @@ export function QuoteWizard() {
     return true
   }
 
-  async function submit() {
+  function submit() {
     const e = stepError(4, data)
     setErrors(e)
-    if (Object.keys(e).length || inFlight.current) return
-    if (data.company) return // bot
-    if (!ENDPOINT) {
-      setDelivery('manual')
-      setView('result')
-      return
-    }
-    inFlight.current = true
-    setView('sending')
-    try {
-      await post({ type: 'quote-request', ...payloadOf(data) })
-      setDelivery('sent')
-    } catch {
-      setDelivery('failed')
-    } finally {
-      inFlight.current = false
-      setView('result')
-    }
+    if (Object.keys(e).length) return
+    saveDraft(toDraft(data))
+    navigate('/build-thali?from=quote')
   }
-
-  async function requestBooking() {
-    if (!ENDPOINT || booking === 'sending' || booking === 'sent') return
-    setBooking('sending')
-    try {
-      await post({ type: 'booking-request', ...payloadOf(data) })
-      setBooking('sent')
-    } catch {
-      setBooking('failed')
-    }
-  }
-
-  function decline() {
-    if (ENDPOINT) post({ type: 'quote-declined', name: data.name, email: data.email, date: data.date }).catch(() => {})
-    setView('declined')
-  }
-
-  function restart() {
-    setData((d) => ({ ...EMPTY, name: d.name, phone: d.phone, email: d.email }))
-    setErrors({})
-    setStep(0)
-    setBooking('idle')
-    setView('steps')
-  }
-
-  const quoteMessage = requestMessage(data, `Hello ${business.name}, I'd like a catering quote.`)
-  const bookingMessage = requestMessage(data, `Hello ${business.name}, I'd like to confirm a catering booking.`)
-  const mailto = (subject: string, body: string) =>
-    `mailto:${business.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
 
   return (
     <SectionReveal id="quote" aria-labelledby="quote-title" className="py-20 md:py-28">
@@ -287,8 +201,8 @@ export function QuoteWizard() {
                 </h2>
               </div>
               <p className="max-w-sm leading-relaxed text-ivory/65 md:pb-2">
-                Tell us about your event and your food preferences — we’ll prepare a personalised catering
-                quotation. No phone calls needed to get started.
+                Tell us about your event, then choose your exact dishes. We confirm your date, and you pay a
+                small deposit online to book.
               </p>
             </div>
 
@@ -297,13 +211,13 @@ export function QuoteWizard() {
               <span
                 aria-hidden="true"
                 className="absolute -top-px left-0 h-[2px] bg-gold transition-[width] duration-700 ease-(--ease-soft)"
-                style={{ width: `${view === 'steps' ? (step / (STEPS.length - 1)) * 100 : 100}%` }}
+                style={{ width: `${(step / (STEPS.length - 1)) * 100}%` }}
               />
               {STEPS.map((label, i) => {
-                const done = view !== 'steps' || i < step
-                const current = view === 'steps' && i === step
+                const done = i < step
+                const current = i === step
                 const value = stepValue(i, data)
-                const editable = done && view !== 'sending'
+                const editable = done
                 const inner = (
                   <>
                     <span
@@ -334,10 +248,7 @@ export function QuoteWizard() {
                     {editable ? (
                       <button
                         type="button"
-                        onClick={() => {
-                          setView('steps')
-                          setStep(i)
-                        }}
+                        onClick={() => setStep(i)}
                         className="block w-full min-w-0 text-left"
                         aria-label={`Edit step ${i + 1}, ${label}${value ? `: ${value}` : ''}`}
                       >
@@ -356,290 +267,148 @@ export function QuoteWizard() {
             <div className="min-w-0 lg:col-span-8">
               <div className="relative rounded-[1.5rem] bg-ivory p-6 text-charcoal shadow-[0_40px_80px_-40px_rgb(0_0_0/0.6)] sm:p-8 md:p-10">
                 <div ref={stageRef}>
-                {view === 'steps' && (
-                  <form
-                    noValidate
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      if (step < STEPS.length - 1) next()
-                      else submit()
-                    }}
-                  >
+                <form
+                  noValidate
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    if (step < STEPS.length - 1) next()
+                    else submit()
+                  }}
+                >
 
-                    {step === 0 && (
-                      <Step headingRef={headingRef} title="When’s your event?" hint="Pick your catering date.">
-                        <div className="grid gap-6 sm:grid-cols-2">
-                          <Field label="Event / Catering Date" error={errors.date}>
-                            {(p) => (
-                              <input {...p} type="date" min={todayISO()} value={data.date} onChange={(e) => set('date', e.target.value)} />
-                            )}
-                          </Field>
-                          <Field label="Occasion (optional)">
-                            {(p) => (
-                              <select {...p} value={data.eventType} onChange={(e) => set('eventType', e.target.value)}>
-                                <option value="">Select an occasion</option>
-                                {eventTypes.map((t) => (
-                                  <option key={t}>{t}</option>
-                                ))}
-                              </select>
-                            )}
-                          </Field>
-                        </div>
-                      </Step>
-                    )}
+                  {step === 0 && (
+                    <Step headingRef={headingRef} title="When’s your event?" hint="Pick your catering date.">
+                      <div className="grid gap-6 sm:grid-cols-2">
+                        <Field label="Event / Catering Date" error={errors.date}>
+                          {(p) => (
+                            <input {...p} type="date" min={todayISO()} value={data.date} onChange={(e) => set('date', e.target.value)} />
+                          )}
+                        </Field>
+                        <Field label="Occasion (optional)">
+                          {(p) => (
+                            <select {...p} value={data.eventType} onChange={(e) => set('eventType', e.target.value)}>
+                              <option value="">Select an occasion</option>
+                              {eventTypes.map((t) => (
+                                <option key={t}>{t}</option>
+                              ))}
+                            </select>
+                          )}
+                        </Field>
+                      </div>
+                    </Step>
+                  )}
 
-                    {step === 1 && (
-                      <Step headingRef={headingRef} title="How many guests?" hint="Choose the range that fits your event." error={errors.guests}>
-                        <div role="radiogroup" aria-label="Guest count" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                          {guestRanges.map((g) => (
-                            <Choice
-                              key={g.value}
-                              type="radio"
-                              name="guests"
-                              checked={data.guests === g.value}
-                              onChange={() => set('guests', g.value)}
-                              title={g.value}
-                              sub={g.label}
-                            />
-                          ))}
-                        </div>
-                      </Step>
-                    )}
+                  {step === 1 && (
+                    <Step headingRef={headingRef} title="How many guests?" hint="Choose the range that fits your event. You will confirm the exact number next." error={errors.guests}>
+                      <div role="radiogroup" aria-label="Guest count" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        {guestRanges.map((g) => (
+                          <Choice
+                            key={g.value}
+                            type="radio"
+                            name="guests"
+                            checked={data.guests === g.value}
+                            onChange={() => set('guests', g.value)}
+                            title={g.value}
+                            sub={g.label}
+                          />
+                        ))}
+                      </div>
+                    </Step>
+                  )}
 
-                    {step === 2 && (
-                      <Step headingRef={headingRef} title="Pick your cuisine" hint="Select one or more." error={errors.cuisines}>
-                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                          {cuisines.map((c) => (
-                            <Choice
-                              key={c}
-                              type="checkbox"
-                              name="cuisines"
-                              checked={data.cuisines.includes(c)}
-                              onChange={() => toggle('cuisines', c)}
-                              title={c}
-                            />
-                          ))}
-                        </div>
-                      </Step>
-                    )}
+                  {step === 2 && (
+                    <Step headingRef={headingRef} title="Pick your cuisine" hint="Select one or more." error={errors.cuisines}>
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        {cuisines.map((c) => (
+                          <Choice
+                            key={c}
+                            type="checkbox"
+                            name="cuisines"
+                            checked={data.cuisines.includes(c)}
+                            onChange={() => toggle('cuisines', c)}
+                            title={c}
+                          />
+                        ))}
+                      </div>
+                    </Step>
+                  )}
 
-                    {step === 3 && (
-                      <Step
-                        headingRef={headingRef}
-                        title="Build your menu"
-                        hint="Select food categories to include — exact pricing appears in your personalised quote."
-                        error={errors.menu}
-                      >
-                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                          {menuCategories.map((m) => (
-                            <Choice
-                              key={m.name}
-                              type="checkbox"
-                              name="menu"
-                              checked={data.menu.includes(m.name)}
-                              onChange={() => toggle('menu', m.name)}
-                              title={m.name}
-                              sub={m.desc}
-                            />
-                          ))}
-                        </div>
-                      </Step>
-                    )}
+                  {step === 3 && (
+                    <Step
+                      headingRef={headingRef}
+                      title="Build your menu"
+                      hint="Select the courses you want. We will suggest dishes for them next, and you can change every one."
+                      error={errors.menu}
+                    >
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        {menuCategories.map((m) => (
+                          <Choice
+                            key={m.name}
+                            type="checkbox"
+                            name="menu"
+                            checked={data.menu.includes(m.name)}
+                            onChange={() => toggle('menu', m.name)}
+                            title={m.name}
+                            sub={m.desc}
+                          />
+                        ))}
+                      </div>
+                    </Step>
+                  )}
 
-                    {step === 4 && (
-                      <Step headingRef={headingRef} title="A few details" hint="So we can prepare and send your quote.">
-                        <div className="grid gap-6 sm:grid-cols-2">
-                          <Field label="Name" error={errors.name}>
-                            {(p) => <input {...p} name="name" autoComplete="name" value={data.name} onChange={(e) => set('name', e.target.value)} />}
-                          </Field>
-                          <Field label="Mobile Number" error={errors.phone}>
-                            {(p) => (
-                              <input {...p} name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="(516) 555-0123" value={data.phone} onChange={(e) => set('phone', e.target.value)} />
-                            )}
-                          </Field>
-                          <Field label="Email" error={errors.email}>
-                            {(p) => (
-                              <input {...p} name="email" type="email" inputMode="email" autoComplete="email" placeholder="you@email.com" value={data.email} onChange={(e) => set('email', e.target.value)} />
-                            )}
-                          </Field>
-                          <Field label="Event Location" error={errors.state}>
-                            {(p) => (
-                              <select {...p} name="state" value={data.state} onChange={(e) => set('state', e.target.value)}>
-                                <option value="">Select a state</option>
-                                {business.coverageStates.map((s) => (
-                                  <option key={s}>{s}</option>
-                                ))}
-                              </select>
-                            )}
-                          </Field>
-                          <Field label="Venue or town (optional)" className="sm:col-span-2">
-                            {(p) => <input {...p} name="location" autoComplete="address-level2" value={data.location} onChange={(e) => set('location', e.target.value)} />}
-                          </Field>
-                          <Field label="Anything else? (optional)" className="sm:col-span-2" hint="Dietary needs, service style, timings…">
-                            {(p) => <textarea {...p} name="notes" rows={3} value={data.notes} onChange={(e) => set('notes', e.target.value)} />}
-                          </Field>
-                          <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
-                            <input type="text" name="company" tabIndex={-1} autoComplete="off" value={data.company} onChange={(e) => set('company', e.target.value)} />
-                          </div>
-                        </div>
-                        <p className="mt-6 text-xs leading-relaxed text-muted">
-                          We use your details only to prepare your quote and contact you about this event. A quote is
-                          not a confirmed booking.
-                        </p>
-                      </Step>
-                    )}
+                  {step === 4 && (
+                    <Step headingRef={headingRef} title="A few details" hint="So we can prepare and send your quote.">
+                      <div className="grid gap-6 sm:grid-cols-2">
+                        <Field label="Name" error={errors.name}>
+                          {(p) => <input {...p} name="name" autoComplete="name" value={data.name} onChange={(e) => set('name', e.target.value)} />}
+                        </Field>
+                        <Field label="Mobile Number" error={errors.phone}>
+                          {(p) => (
+                            <input {...p} name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="(516) 555-0123" value={data.phone} onChange={(e) => set('phone', e.target.value)} />
+                          )}
+                        </Field>
+                        <Field label="Email" error={errors.email}>
+                          {(p) => (
+                            <input {...p} name="email" type="email" inputMode="email" autoComplete="email" placeholder="you@email.com" value={data.email} onChange={(e) => set('email', e.target.value)} />
+                          )}
+                        </Field>
+                        <Field label="Event Location" error={errors.state}>
+                          {(p) => (
+                            <select {...p} name="state" value={data.state} onChange={(e) => set('state', e.target.value)}>
+                              <option value="">Select a state</option>
+                              {business.coverageStates.map((s) => (
+                                <option key={s}>{s}</option>
+                              ))}
+                            </select>
+                          )}
+                        </Field>
+                        <Field label="Venue or town (optional)" className="sm:col-span-2">
+                          {(p) => <input {...p} name="location" autoComplete="address-level2" value={data.location} onChange={(e) => set('location', e.target.value)} />}
+                        </Field>
+                        <Field label="Anything else? (optional)" className="sm:col-span-2" hint="Dietary needs, service style, timings…">
+                          {(p) => <textarea {...p} name="notes" rows={3} value={data.notes} onChange={(e) => set('notes', e.target.value)} />}
+                        </Field>
+                      </div>
+                      <p className="mt-6 text-xs leading-relaxed text-muted">
+                        We use your details only to prepare your quote and contact you about this event. A quote is
+                        not a confirmed booking.
+                      </p>
+                    </Step>
+                  )}
 
-                    <div className="mt-9 flex items-center justify-between gap-4 border-t border-line pt-6">
-                      {step > 0 ? (
-                        <button type="button" onClick={() => setStep((s) => s - 1)} className="btn btn-ghost">
-                          <ArrowLeft size={15} strokeWidth={1.5} aria-hidden="true" /> Back
-                        </button>
-                      ) : (
-                        <span className="text-xs text-muted">Step 1 of {STEPS.length}</span>
-                      )}
-                      <button type="submit" className="btn btn-primary">
-                        {step < STEPS.length - 1 ? 'Next' : 'Get My Quote'} <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
+                  <div className="mt-9 flex items-center justify-between gap-4 border-t border-line pt-6">
+                    {step > 0 ? (
+                      <button type="button" onClick={() => setStep((s) => s - 1)} className="btn btn-ghost">
+                        <ArrowLeft size={15} strokeWidth={1.5} aria-hidden="true" /> Back
                       </button>
-                    </div>
-                  </form>
-                )}
-
-                {view === 'sending' && (
-                  <div role="status" className="flex min-h-[22rem] flex-col items-center justify-center gap-5 text-center">
-                    <Loader2 size={34} strokeWidth={1.2} className="animate-spin text-gold-deep" aria-hidden="true" />
-                    <p className="font-serif text-2xl text-ink">Preparing your personalised catering request…</p>
-                  </div>
-                )}
-
-                {view === 'result' && (
-                  <div>
-                    <p className="eyebrow">{delivery === 'sent' ? 'Request received' : 'Catering Quote Summary'}</p>
-                    <h3 ref={headingRef} tabIndex={-1} className="display mt-3 text-[2rem] outline-none md:text-[2.6rem]">
-                      {delivery === 'sent' ? 'Your quotation request is in.' : 'Your request is ready to send.'}
-                    </h3>
-                    <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted">
-                      {delivery === 'sent' &&
-                        'Our catering team will prepare your personalised pricing based on these requirements and contact you to confirm the details.'}
-                      {delivery === 'manual' &&
-                        'Send it to our catering team in one tap and we’ll prepare your personalised pricing based on these requirements.'}
-                      {delivery === 'failed' &&
-                        'We couldn’t send your request automatically. Please send it to our team below — nothing you entered has been lost.'}
-                    </p>
-
-                    <dl className="mt-7 divide-y divide-line rounded-2xl border border-line bg-white/70 text-sm">
-                      {summaryLines(data).map(([k, v]) => (
-                        <div key={k} className="grid grid-cols-[8.5rem_1fr] gap-3 px-5 py-3">
-                          <dt className="text-muted">{k}</dt>
-                          <dd className="break-words text-ink">{v || '—'}</dd>
-                        </div>
-                      ))}
-                      <div className="grid grid-cols-[8.5rem_1fr] gap-3 bg-cream/60 px-5 py-4">
-                        <dt className="font-medium text-ink">Estimated total</dt>
-                        <dd className="text-ink">Prepared by our catering team for your event</dd>
-                      </div>
-                    </dl>
-
-                    {delivery !== 'sent' && (
-                      <div className="mt-6 flex flex-wrap gap-3">
-                        <a href={whatsappHref(quoteMessage)} target="_blank" rel="noreferrer" className="btn btn-primary">
-                          <MessageCircle size={16} strokeWidth={1.5} aria-hidden="true" /> Send on WhatsApp
-                        </a>
-                        <a href={mailto('Catering quote request', quoteMessage)} className="btn btn-ghost">
-                          <Mail size={16} strokeWidth={1.5} aria-hidden="true" /> Send by Email
-                        </a>
-                      </div>
+                    ) : (
+                      <span className="text-xs text-muted">Step 1 of {STEPS.length}</span>
                     )}
-
-                    <div className="mt-8 grid gap-3 md:grid-cols-3">
-                      <Option
-                        icon={<CalendarCheck size={20} strokeWidth={1.3} />}
-                        title="Confirm Booking"
-                        copy="Ready to go ahead? Ask us to hold your date — we’ll confirm availability and the next steps."
-                      >
-                        {ENDPOINT && delivery === 'sent' ? (
-                          <button
-                            type="button"
-                            onClick={requestBooking}
-                            disabled={booking === 'sending' || booking === 'sent'}
-                            className="btn btn-primary w-full disabled:opacity-70"
-                          >
-                            {booking === 'sending' && <Loader2 size={15} className="animate-spin" aria-hidden="true" />}
-                            {booking === 'sent' ? 'Booking requested' : 'Confirm Booking'}
-                          </button>
-                        ) : (
-                          <a href={whatsappHref(bookingMessage)} target="_blank" rel="noreferrer" className="btn btn-primary w-full">
-                            Confirm Booking
-                          </a>
-                        )}
-                        {booking === 'sent' && (
-                          <p role="status" className="mt-2 text-xs text-olive">
-                            Thank you — we’ll be in touch to confirm availability.
-                          </p>
-                        )}
-                        {booking === 'failed' && (
-                          <p role="alert" className="mt-2 text-xs text-[#9a4a2c]">
-                            Couldn’t send — please use WhatsApp or call {business.phoneDisplay}.
-                          </p>
-                        )}
-                      </Option>
-                      <Option
-                        icon={<Phone size={20} strokeWidth={1.3} />}
-                        title="Talk to Customer Service"
-                        copy="Have questions or want to customise your quotation?"
-                      >
-                        <button type="button" onClick={() => setView('talk')} className="btn btn-ghost w-full">
-                          Talk to Our Team
-                        </button>
-                      </Option>
-                      <Option icon={<ThumbsDown size={20} strokeWidth={1.3} />} title="Decline Quote" copy="Not the right fit? Let us know.">
-                        <button type="button" onClick={decline} className="btn btn-ghost w-full">
-                          Decline Quote
-                        </button>
-                      </Option>
-                    </div>
-                  </div>
-                )}
-
-                {view === 'talk' && (
-                  <div>
-                    <p className="eyebrow">Customer Service</p>
-                    <h3 ref={headingRef} tabIndex={-1} className="display mt-3 text-[2rem] outline-none md:text-[2.6rem]">
-                      Let’s talk it through.
-                    </h3>
-                    <p className="mt-3 text-sm text-muted">Choose how you’d like to reach our catering team.</p>
-                    <ul className="mt-7 grid gap-3 md:grid-cols-3">
-                      <ContactCard icon={<Phone size={20} strokeWidth={1.3} />} title="Call Us" detail={business.phoneDisplay} href={business.phoneHref} cta="Call Now" />
-                      <ContactCard
-                        icon={<MessageCircle size={20} strokeWidth={1.3} />}
-                        title="WhatsApp"
-                        detail="Chat with our team"
-                        href={whatsappHref(quoteMessage)}
-                        cta="Open WhatsApp"
-                        external
-                      />
-                      <ContactCard icon={<Mail size={20} strokeWidth={1.3} />} title="Email Us" detail={business.email} href={mailto('Catering quote — question', quoteMessage)} cta="Send Email" />
-                    </ul>
-                    <button type="button" onClick={() => setView('result')} className="btn btn-ghost mt-8">
-                      <ArrowLeft size={15} strokeWidth={1.5} aria-hidden="true" /> Back to quote
+                    <button type="submit" className="btn btn-primary">
+                      {step < STEPS.length - 1 ? 'Next' : 'Choose My Dishes'} <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
                     </button>
                   </div>
-                )}
-
-                {view === 'declined' && (
-                  <div className="flex min-h-[22rem] flex-col items-start justify-center">
-                    <p className="eyebrow">Thank you</p>
-                    <h3 ref={headingRef} tabIndex={-1} className="display mt-3 text-[2rem] outline-none md:text-[2.6rem]">
-                      Thank you for considering us.
-                    </h3>
-                    <p className="mt-3 max-w-lg leading-relaxed text-muted">
-                      We’re sorry we couldn’t serve you this time. If your requirements change, we’d love another
-                      chance.
-                    </p>
-                    <button type="button" onClick={restart} className="btn btn-primary mt-8">
-                      <RotateCcw size={15} strokeWidth={1.5} aria-hidden="true" /> Build a New Quote
-                    </button>
-                  </div>
-                )}
+                </form>
                 </div>
               </div>
             </div>
@@ -760,48 +529,6 @@ function Field({
         </p>
       )}
     </div>
-  )
-}
-
-function Option({ icon, title, copy, children }: { icon: ReactNode; title: string; copy: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col rounded-2xl border border-line bg-white/70 p-5">
-      <span className="text-gold-deep" aria-hidden="true">
-        {icon}
-      </span>
-      <h4 className="mt-3 font-serif text-xl text-ink">{title}</h4>
-      <p className="mb-5 mt-1 flex-1 text-xs leading-relaxed text-muted">{copy}</p>
-      {children}
-    </div>
-  )
-}
-
-function ContactCard({
-  icon,
-  title,
-  detail,
-  href,
-  cta,
-  external,
-}: {
-  icon: ReactNode
-  title: string
-  detail: string
-  href: string
-  cta: string
-  external?: boolean
-}) {
-  return (
-    <li className="flex flex-col rounded-2xl border border-line bg-white/70 p-5">
-      <span className="text-gold-deep" aria-hidden="true">
-        {icon}
-      </span>
-      <h4 className="mt-3 font-serif text-xl text-ink">{title}</h4>
-      <p className="mb-5 mt-1 flex-1 break-all text-xs text-muted">{detail}</p>
-      <a href={href} className="btn btn-primary w-full" {...(external ? { target: '_blank', rel: 'noreferrer' } : {})}>
-        {cta}
-      </a>
-    </li>
   )
 }
 

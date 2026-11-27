@@ -1,3 +1,5 @@
+import { pricing } from '../../src/data/pricing.js'
+
 export class ConfigError extends Error {}
 
 /** A required server-side environment variable; throws ConfigError when missing. */
@@ -29,3 +31,11 @@ export function failure(error: unknown) {
   console.error('[api]', error)
   return json({ error: 'server_error' }, 500)
 }
+
+/**
+ * Whether payment links may be created. True once the real prices are set (pricing.confirmed).
+ * For local testing only, ALLOW_PLACEHOLDER_PRICING=true in .env.local also opens it; that
+ * override is ignored on every deployed environment, so a live site can never charge placeholders.
+ */
+export const pricingConfirmed = () =>
+  pricing.confirmed || (isDev() && process.env.ALLOW_PLACEHOLDER_PRICING === 'true')

@@ -107,6 +107,34 @@
   .btn-light:hover {
     background: #fff;
   }
+  /* Slim gold scrollbar for panels and dialogs (WebKit/Blink get a rounded thumb; Firefox gets the thin standard one). */
+  .scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--color-gold) 70%, transparent) transparent;
+  }
+  @supports selector(::-webkit-scrollbar) {
+    .scroll-thin {
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+    }
+    .scroll-thin::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+    .scroll-thin::-webkit-scrollbar-track {
+      background: transparent;
+      margin-block: 12px;
+    }
+    .scroll-thin::-webkit-scrollbar-thumb {
+      background-color: color-mix(in srgb, var(--color-gold) 55%, transparent);
+      border: 3px solid transparent;
+      background-clip: content-box;
+      border-radius: 999px;
+    }
+    .scroll-thin::-webkit-scrollbar-thumb:hover {
+      background-color: var(--color-gold-deep);
+    }
+  }
   .hairline {
     height: 1px;
     background: var(--color-line);

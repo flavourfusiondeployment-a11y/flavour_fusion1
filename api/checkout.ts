@@ -1,6 +1,6 @@
 import Stripe from 'stripe'
 import { pricing } from '../src/data/pricing.js'
-import { failure, json, need, siteUrl } from './_lib/env.js'
+import { failure, json, need, pricingConfirmed, siteUrl } from './_lib/env.js'
 import { verifyToken } from './_lib/token.js'
 import type { OrderToken } from './_lib/types.js'
 
@@ -10,7 +10,7 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => null)) as { t?: unknown } | null
     const payload = verifyToken<OrderToken>(body?.t, need('ORDER_SECRET'))
     if (!payload || payload.kind !== 'pay') return json({ error: 'invalid_link' }, 400)
-    if (!pricing.confirmed) return json({ error: 'pricing_not_confirmed' }, 409)
+    if (!pricingConfirmed()) return json({ error: 'pricing_not_confirmed' }, 409)
 
     const { order } = payload
     const stripe = new Stripe(need('STRIPE_SECRET_KEY'))

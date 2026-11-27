@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, Plus, Search, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronUp, Plus, Search, X } from 'lucide-react'
 import { Field } from '../components/Field'
 import { PageShell } from '../components/PageShell'
 import { business, eventTypes, serviceStyles, whatsappHref } from '../data/business'
 import { fullMenu, fullMenuCategories, type FullMenuItem } from '../data/fullMenu'
 import { pricing } from '../data/pricing'
 import { thalis } from '../data/thalis'
+import { clearDraft, loadDraft, unservedCuisines, type QuoteDraft } from '../lib/draft'
 import {
   CUSTOM_BASE,
   baseName,
@@ -35,30 +36,52 @@ const emptyForm = {
   name: '',
   email: '',
   phone: '',
-  website: '', // honeypot
+  // Spam trap, hidden from people. The name is deliberately meaningless so browser autofill
+  // never fills it (a filled trap makes the server discard the request).
+  hp_field: '',
 }
 
 type Status = 'idle' | 'sending' | 'done' | 'error'
+
+/** Pre-fills the event form from the home-page quote wizard. Service style is asked here. */
+function formFromDraft(d: QuoteDraft): typeof emptyForm {
+  return {
+    ...emptyForm,
+    guests: d.guests >= business.cateringMinimumGuests ? String(d.guests) : emptyForm.guests,
+    eventType: (eventTypes as readonly string[]).includes(d.eventType) ? d.eventType : '',
+    eventDate: d.eventDate,
+    location: [d.venue, d.state].filter(Boolean).join(', '),
+    notes: d.notes,
+    name: d.name,
+    email: d.email,
+    phone: d.phone,
+  }
+}
 
 export default function BuildThaliPage() {
   const [params] = useSearchParams()
   const topRef = useRef<HTMLDivElement>(null)
 
+  // Coming from the home-page quote wizard (?from=quote): event details and a suggested thali.
+  const [draft, setDraft] = useState<QuoteDraft | null>(() => (params.get('from') === 'quote' ? loadDraft() : null))
+
   // A thali (and the dishes already picked in its dialog) can arrive through the URL.
-  const initial = useMemo(() => {
+  const [initial] = useState(() => {
+    if (draft) return { base: draft.base, items: draft.items }
     const thali = params.get('thali') ?? ''
     const base = thalis.some((t) => t.id === thali) ? thali : CUSTOM_BASE
     const fromUrl = (params.get('items') ?? '').split(',').filter((s) => menuBySlug.has(s))
     const items = fromUrl.length > 0 ? [...new Set(fromUrl)] : base === CUSTOM_BASE ? [] : thaliDefaultItems(base)
     return { base, items }
-  }, [params])
+  })
 
   const [step, setStep] = useState(1)
+  const [sheetOpen, setSheetOpen] = useState(false) // phone: slide-up list of the selected dishes
   const [base, setBase] = useState(initial.base)
   const [items, setItems] = useState<string[]>(initial.items)
   const [category, setCategory] = useState(ALL)
   const [query, setQuery] = useState('')
-  const [form, setForm] = useState(emptyForm)
+  const [form, setForm] = useState(() => (draft ? formFromDraft(draft) : emptyForm))
   const [errors, setErrors] = useState<OrderErrors>({})
   const [status, setStatus] = useState<Status>('idle')
   const [result, setResult] = useState<{ orderId: string; totalCents: number; depositCents: number } | null>(null)
@@ -95,8 +118,18 @@ export default function BuildThaliPage() {
 
   const payload = { base, items, ...form, guests: Number(form.guests) }
 
+  const startOver = () => {
+    clearDraft()
+    setDraft(null)
+    setBase(CUSTOM_BASE)
+    setItems([])
+    setForm(emptyForm)
+    setErrors({})
+  }
+
   const continueToEvent = () => {
     if (items.length === 0) return
+    setSheetOpen(false)
     go(2)
   }
 
@@ -120,6 +153,7 @@ export default function BuildThaliPage() {
       })
       const data = await res.json().catch(() => null)
       if (res.ok && data?.ok) {
+        clearDraft()
         setResult(data)
         setStatus('done')
         topRef.current?.scrollIntoView({ block: 'start' })
@@ -163,6 +197,8 @@ export default function BuildThaliPage() {
             <>
               <Stepper step={step} onGo={(n) => n < step && go(n)} />
 
+              {draft && step === 1 && <DraftBanner draft={draft} count={items.length} onClear={startOver} />}
+
               {step === 1 && (
                 <div className="mt-10">
                   <div>
@@ -188,7 +224,7 @@ export default function BuildThaliPage() {
                   </div>
 
                   <div className="mt-10 grid gap-8 lg:grid-cols-12 lg:gap-10">
-                    <div className="lg:col-span-8">
+                    <div className="min-w-0 lg:col-span-8">
                       <div className="relative">
                         <Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
                         <input
@@ -267,15 +303,26 @@ export default function BuildThaliPage() {
                       )}
                     </div>
 
-                    <aside className="lg:col-span-4">
+                    <aside className="hidden min-w-0 lg:col-span-4 lg:block">
                       <div className="rounded-[1.5rem] border border-line bg-white/80 p-6 lg:sticky lg:top-28">
-                        <p className="text-[0.62rem] font-medium uppercase tracking-[0.22em] text-gold-deep">Your thali</p>
+                        <div className="flex items-center justify-between gap-3">
+                          <p className="text-[0.62rem] font-medium uppercase tracking-[0.22em] text-gold-deep">Your thali</p>
+                          {items.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setItems([])}
+                              className="text-xs text-muted underline-offset-4 transition-colors hover:text-ink hover:underline"
+                            >
+                              Clear all
+                            </button>
+                          )}
+                        </div>
                         <h2 className="mt-1 font-serif text-2xl text-ink">{baseName(base)}</h2>
 
                         {items.length === 0 ? (
                           <p className="mt-5 text-sm text-muted">Nothing added yet. Tap any dish to add it.</p>
                         ) : (
-                          <ul className="mt-5 max-h-[22rem] space-y-1 overflow-y-auto pr-1">
+                          <ul className="scroll-thin mt-5 max-h-[22rem] space-y-1 overflow-y-auto pr-1">
                             {items.map((slug) => (
                               <li key={slug} className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-cream">
                                 <span className="text-charcoal">{dishName(slug)}</span>
@@ -312,14 +359,61 @@ export default function BuildThaliPage() {
                     </aside>
                   </div>
 
-                  <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-4 border-t border-line bg-ivory/95 px-5 py-3 backdrop-blur lg:hidden">
-                    <div className="text-sm">
-                      <p className="font-medium text-ink">{items.length} dishes</p>
-                      <p className="text-xs text-muted">{items.length > 0 ? `${formatMoney(perGuestCents(base, items.length))} / guest` : 'Tap a dish to add'}</p>
+                  <div className="fixed inset-x-0 bottom-0 z-40 lg:hidden">
+                    {sheetOpen && (
+                      <div
+                        role="region"
+                        aria-label="Your selected dishes"
+                        className="scroll-thin max-h-[55dvh] overflow-y-auto rounded-t-[1.5rem] border-t border-line bg-ivory px-5 pb-2 pt-5 shadow-[0_-20px_40px_-24px_rgb(0_0_0/0.35)]"
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <h2 className="font-serif text-xl text-ink">{baseName(base)}</h2>
+                          {items.length > 0 && (
+                            <button type="button" onClick={() => setItems([])} className="text-xs text-muted underline-offset-4 hover:text-ink hover:underline">
+                              Clear all
+                            </button>
+                          )}
+                        </div>
+                        {items.length === 0 ? (
+                          <p className="py-6 text-sm text-muted">Nothing added yet. Tap any dish to add it.</p>
+                        ) : (
+                          <ul className="mt-3 space-y-1">
+                            {items.map((slug) => (
+                              <li key={slug} className="flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-sm">
+                                <span className="text-charcoal">{dishName(slug)}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => toggle(slug)}
+                                  aria-label={`Remove ${dishName(slug)}`}
+                                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line text-muted active:bg-ink active:text-ivory"
+                                >
+                                  <X size={14} strokeWidth={2} />
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between gap-4 border-t border-line bg-ivory/95 px-5 py-3 backdrop-blur">
+                      <button
+                        type="button"
+                        onClick={() => setSheetOpen((o) => !o)}
+                        aria-expanded={sheetOpen}
+                        className="flex min-h-11 items-center gap-2 text-left text-sm"
+                      >
+                        <span>
+                          <span className="block font-medium text-ink">{items.length} dishes</span>
+                          <span className="block text-xs text-muted">
+                            {items.length > 0 ? `${formatMoney(perGuestCents(base, items.length))} / guest` : 'Tap a dish to add'}
+                          </span>
+                        </span>
+                        <ChevronUp size={16} strokeWidth={1.8} aria-hidden="true" className={`text-muted transition-transform ${sheetOpen ? 'rotate-180' : ''}`} />
+                      </button>
+                      <button type="button" onClick={continueToEvent} disabled={items.length === 0} className="btn btn-primary min-h-11 disabled:pointer-events-none disabled:opacity-40">
+                        Continue <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
+                      </button>
                     </div>
-                    <button type="button" onClick={continueToEvent} disabled={items.length === 0} className="btn btn-primary min-h-11 disabled:pointer-events-none disabled:opacity-40">
-                      Continue <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
-                    </button>
                   </div>
                 </div>
               )}
@@ -328,7 +422,11 @@ export default function BuildThaliPage() {
                 <div className="mx-auto mt-10 max-w-3xl rounded-[1.5rem] border border-line bg-white/80 p-6 sm:p-8 md:p-10">
                   <h2 className="font-serif text-3xl text-ink">Tell us about your event</h2>
                   <div className="relative mt-8 grid gap-6 sm:grid-cols-2">
-                    <Field label="Number of guests" error={errors.guests} hint={`Catering starts at ${business.cateringMinimumGuests} guests`}>
+                    <Field
+                      label="Number of guests"
+                      error={errors.guests}
+                      hint={draft ? `You chose ${draft.guestRange} in your quote. Enter your exact count.` : `Catering starts at ${business.cateringMinimumGuests} guests`}
+                    >
                       {(p) => <input {...p} type="number" inputMode="numeric" min={business.cateringMinimumGuests} value={form.guests} onChange={(e) => setField('guests', e.target.value)} />}
                     </Field>
                     <Field label="Event date" error={errors.eventDate}>
@@ -370,7 +468,7 @@ export default function BuildThaliPage() {
                       {(p) => <textarea {...p} rows={3} value={form.notes} onChange={(e) => setField('notes', e.target.value)} />}
                     </Field>
                     <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
-                      <input type="text" name="website" tabIndex={-1} autoComplete="off" value={form.website} onChange={(e) => setField('website', e.target.value)} />
+                      <input type="text" name="hp_field" tabIndex={-1} autoComplete="off" value={form.hp_field} onChange={(e) => setField('hp_field', e.target.value)} />
                     </div>
                   </div>
                   <Nav onBack={() => go(1)} onNext={continueToReview} nextLabel="Review request" />
@@ -444,6 +542,29 @@ export default function BuildThaliPage() {
         </div>
       </section>
     </PageShell>
+  )
+}
+
+function DraftBanner({ draft, count, onClear }: { draft: QuoteDraft; count: number; onClear: () => void }) {
+  const missing = unservedCuisines(draft.cuisines)
+  return (
+    <div className="mx-auto mt-8 max-w-3xl rounded-2xl border border-gold/40 bg-gold/10 p-5 text-sm leading-relaxed text-charcoal">
+      <p className="font-medium text-ink">Continuing your quote request</p>
+      <p className="mt-1">
+        {draft.eventType || 'Your event'} on {draft.eventDate} · {draft.guestRange} guests · {draft.cuisines.join(', ')}.{' '}
+        {count > 0
+          ? `We suggested ${count} dishes from your choices. Add or remove any.`
+          : 'Pick the dishes you want below.'}
+      </p>
+      {missing.length > 0 && (
+        <p className="mt-1 text-muted">
+          We do not have {missing.join(' or ')} dishes on our menu yet, so choose from our Indian and Indo-Chinese dishes.
+        </p>
+      )}
+      <button type="button" onClick={onClear} className="mt-2 text-xs text-muted underline-offset-4 hover:text-ink hover:underline">
+        Start over instead
+      </button>
+    </div>
   )
 }
 

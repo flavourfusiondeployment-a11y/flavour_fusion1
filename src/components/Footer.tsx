@@ -28,7 +28,7 @@ export function Footer() {
       <div className="mx-auto max-w-7xl px-5 pb-28 pt-20 md:px-10 md:pb-10">
         <div className="grid gap-12 md:grid-cols-12">
           <div className="md:col-span-4">
-            <Logo tone="light" />
+            <Logo />
             <p className="mt-6 max-w-xs text-sm leading-relaxed">
               Bulk &amp; event catering — weddings, corporate events and family celebrations. {business.tagline}.
             </p>

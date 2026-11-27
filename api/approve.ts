@@ -1,6 +1,5 @@
-import { pricing } from '../src/data/pricing.js'
 import { formatMoney } from '../src/lib/order.js'
-import { failure, need, page, siteUrl } from './_lib/env.js'
+import { failure, need, page, pricingConfirmed, siteUrl } from './_lib/env.js'
 import { sendMail } from './_lib/mail.js'
 import { button, emailLayout, esc, pageHtml, summaryHtml } from './_lib/templates.js'
 import { signToken, verifyToken } from './_lib/token.js'
@@ -25,7 +24,7 @@ export async function GET(request: Request) {
     if (!payload || payload.kind !== 'quote') return invalid()
     const { order } = payload
 
-    const warning = pricing.confirmed
+    const warning = pricingConfirmed()
       ? ''
       : '<p style="background:#fdf1e3;border:1px solid #e8c9a0;padding:12px;border-radius:8px"><strong>Pricing is not confirmed.</strong> The per-guest prices in src/data/pricing.ts are still placeholders, so approval is disabled. Set the real prices and <code>confirmed: true</code>, then redeploy.</p>'
 
@@ -35,7 +34,7 @@ export async function GET(request: Request) {
         `${warning}${summaryHtml(order)}
 <p>Approving emails <strong>${esc(order.email)}</strong> a secure link to pay the <strong>${formatMoney(order.depositCents)}</strong> deposit.</p>
 <form method="post" action="/api/approve"><input type="hidden" name="t" value="${esc(token)}">
-<button type="submit" ${pricing.confirmed ? '' : 'disabled'} style="background:#1b1916;color:#faf7f1;border:0;padding:13px 26px;border-radius:999px;font-size:13px;letter-spacing:.12em;text-transform:uppercase;cursor:pointer">Approve &amp; send payment link</button></form>`,
+<button type="submit" ${pricingConfirmed() ? '' : 'disabled'} style="background:#1b1916;color:#faf7f1;border:0;padding:13px 26px;border-radius:999px;font-size:13px;letter-spacing:.12em;text-transform:uppercase;cursor:pointer">Approve &amp; send payment link</button></form>`,
       ),
     )
   } catch (error) {
@@ -49,7 +48,7 @@ export async function POST(request: Request) {
     const form = await request.formData().catch(() => null)
     const payload = verifyToken<OrderToken>(form?.get('t'), secret)
     if (!payload || payload.kind !== 'quote') return invalid()
-    if (!pricing.confirmed)
+    if (!pricingConfirmed())
       return page(
         pageHtml('Pricing not confirmed', '<p>Set the real prices in src/data/pricing.ts and <code>confirmed: true</code> before sending payment links.</p>'),
         409,

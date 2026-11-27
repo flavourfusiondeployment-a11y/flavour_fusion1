@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     }
 
     // Honeypot: real visitors never see this field. Pretend success so bots don't retry.
-    const trap = (raw as { website?: unknown } | null)?.website
+    const trap = (raw as { hp_field?: unknown } | null)?.hp_field
     if (typeof trap === 'string' && trap.trim()) return json({ ok: true })
 
     const parsed = validateOrder(raw)

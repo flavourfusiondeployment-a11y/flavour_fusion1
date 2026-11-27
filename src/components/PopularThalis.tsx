@@ -1,19 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Check, ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react'
 import { whatsappHref } from '../data/business'
 import { fullMenu, type FullMenuItem } from '../data/fullMenu'
 import { thalis, type Thali } from '../data/thalis'
+import { prefersReducedMotion } from '../lib/gsap'
 import { SectionHeading } from './SectionHeading'
 import { SectionReveal } from './SectionReveal'
 
 const menuBySlug = new Map<string, FullMenuItem>(fullMenu.map((i) => [i.slug, i]))
 
-/** Selection per thali: course label -> chosen menu slug, or null when the course is skipped. */
-type Selection = Record<string, string | null>
+/** Selection per thali: course label -> the dishes chosen for it (several allowed, empty when skipped). */
+type Selection = Record<string, string[]>
 
 const defaultSelection = (t: Thali): Selection =>
-  Object.fromEntries(t.courses.map((c) => [c.label, c.options.find((s) => menuBySlug.has(s)) ?? null]))
+  Object.fromEntries(
+    t.courses.map((c) => {
+      const first = c.options.find((s) => menuBySlug.has(s))
+      return [c.label, first ? [first] : []]
+    }),
+  )
 
 export function PopularThalis() {
   const trackRef = useRef<HTMLUListElement>(null)
@@ -21,6 +27,10 @@ export function PopularThalis() {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [edges, setEdges] = useState({ start: true, end: false })
   const [openId, setOpenId] = useState<string | null>(null)
+  // Auto-slide: on by default, off for visitors who prefer reduced motion, and user-pausable.
+  const [playing, setPlaying] = useState(() => !prefersReducedMotion())
+  const holdUntil = useRef(0) // auto-slide waits while the visitor hovers, focuses or touches
+  const onScreen = useRef(false)
   const [selections, setSelections] = useState<Record<string, Selection>>(() =>
     Object.fromEntries(thalis.map((t) => [t.id, defaultSelection(t)])),
   )
@@ -56,6 +66,34 @@ export function PopularThalis() {
     el.scrollBy({ left: dir * (card.offsetWidth + 24), behavior: 'smooth' })
   }
 
+  useEffect(() => {
+    const el = trackRef.current
+    if (!el) return
+    const io = new IntersectionObserver(([entry]) => {
+      onScreen.current = entry.isIntersecting
+    })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+
+  // Auto-slide: one card every few seconds, right to left. At the last card it eases back to the first.
+  useEffect(() => {
+    if (!playing || openId) return
+    const id = window.setInterval(() => {
+      const el = trackRef.current
+      const card = el?.firstElementChild as HTMLElement | null
+      if (!el || !card || !onScreen.current || document.hidden || Date.now() < holdUntil.current) return
+      const max = el.scrollWidth - el.clientWidth
+      if (el.scrollLeft >= max - 4) el.scrollTo({ left: 0, behavior: 'smooth' })
+      else el.scrollBy({ left: card.offsetWidth + 24, behavior: 'smooth' })
+    }, 3500)
+    return () => window.clearInterval(id)
+  }, [playing, openId])
+
+  const hold = (ms: number) => {
+    holdUntil.current = ms === Infinity ? Infinity : Date.now() + ms
+  }
+
   // Dialog: native <dialog> so focus trapping and Escape come for free.
   useEffect(() => {
     const dlg = dialogRef.current
@@ -64,9 +102,19 @@ export function PopularThalis() {
     if (!openId && dlg.open) dlg.close()
   }, [openId])
 
-  const choose = (courseLabel: string, slug: string | null) => {
+  /** Adds the dish to the course, or removes it if it is already chosen. */
+  const toggleDish = (courseLabel: string, slug: string) => {
     if (!thali) return
-    setSelections((prev) => ({ ...prev, [thali.id]: { ...prev[thali.id], [courseLabel]: slug } }))
+    setSelections((prev) => {
+      const current = prev[thali.id][courseLabel]
+      const next = current.includes(slug) ? current.filter((s) => s !== slug) : [...current, slug]
+      return { ...prev, [thali.id]: { ...prev[thali.id], [courseLabel]: next } }
+    })
+  }
+
+  const skipCourse = (courseLabel: string) => {
+    if (!thali) return
+    setSelections((prev) => ({ ...prev, [thali.id]: { ...prev[thali.id], [courseLabel]: [] } }))
   }
 
   const reset = () => {
@@ -77,15 +125,15 @@ export function PopularThalis() {
   // The builder opens with this thali and exactly the dishes picked here.
   const builderHref = useMemo(() => {
     if (!thali || !selection) return '/build-thali'
-    const picked = thali.courses.map((c) => selection[c.label]).filter((s): s is string => !!s)
+    const picked = thali.courses.flatMap((c) => selection[c.label])
     return `/build-thali?thali=${thali.id}&items=${picked.join(',')}`
   }, [thali, selection])
 
   const message = useMemo(() => {
     if (!thali || !selection) return ''
     const lines = thali.courses
-      .filter((c) => selection[c.label])
-      .map((c) => `• ${c.label}: ${menuBySlug.get(selection[c.label]!)?.name}`)
+      .filter((c) => selection[c.label].length > 0)
+      .map((c) => `• ${c.label}: ${selection[c.label].map((s) => menuBySlug.get(s)?.name).join(', ')}`)
     return `Hello! I'd like to request a customised ${thali.name}:\n${lines.join('\n')}`
   }, [thali, selection])
 
@@ -105,6 +153,14 @@ export function PopularThalis() {
           />
 
           <div data-reveal className="flex shrink-0 gap-3">
+            <button
+              type="button"
+              onClick={() => setPlaying((p) => !p)}
+              aria-label={playing ? 'Pause automatic sliding' : 'Play automatic sliding'}
+              className="grid h-12 w-12 place-items-center rounded-full border border-line bg-white/70 text-ink transition-colors hover:border-ink hover:bg-ink hover:text-ivory"
+            >
+              {playing ? <Pause size={17} strokeWidth={1.5} /> : <Play size={17} strokeWidth={1.5} />}
+            </button>
             <button
               type="button"
               onClick={() => slide(-1)}
@@ -129,6 +185,11 @@ export function PopularThalis() {
         <ul
           ref={trackRef}
           onScroll={sync}
+          onMouseEnter={() => hold(Infinity)}
+          onMouseLeave={() => hold(1000)}
+          onFocus={() => hold(Infinity)}
+          onBlur={() => hold(1000)}
+          onTouchStart={() => hold(6000)}
           aria-label="Thalis"
           className="-mx-5 mt-12 flex snap-x snap-mandatory gap-6 overflow-x-auto scroll-smooth px-5 pb-2 [scrollbar-width:none] md:-mx-10 md:px-10 [&::-webkit-scrollbar]:hidden"
         >
@@ -194,10 +255,10 @@ export function PopularThalis() {
         onClose={() => setOpenId(null)}
         onClick={(e) => e.target === e.currentTarget && setOpenId(null)}
         aria-labelledby="thali-title"
-        className="m-auto max-h-[92dvh] w-[min(46rem,calc(100vw-1.5rem))] overflow-y-auto rounded-[1.5rem] bg-ivory p-0 text-charcoal backdrop:bg-ink/60 backdrop:backdrop-blur-sm"
+        className="m-auto w-[min(46rem,calc(100vw-1.5rem))] overflow-hidden rounded-[1.5rem] bg-ivory p-0 text-charcoal backdrop:bg-ink/60 backdrop:backdrop-blur-sm"
       >
         {thali && selection && (
-          <div>
+          <div className="scroll-thin max-h-[92dvh] overflow-y-auto">
             <div className="relative h-44 overflow-hidden bg-sand sm:h-52">
               <img src={thali.image} alt="" className="h-full w-full object-cover" />
               <div className="absolute inset-0 bg-linear-to-t from-ink/80 via-ink/20 to-transparent" />
@@ -220,26 +281,33 @@ export function PopularThalis() {
             </div>
 
             <div className="space-y-7 p-6 md:p-8">
+              <p className="text-sm leading-relaxed text-muted">
+                Tap dishes to add or remove them. Choose as many as you like in each course.
+              </p>
               {thali.courses.map((course) => {
                 const options = course.options.map((s) => menuBySlug.get(s)).filter((i): i is FullMenuItem => !!i)
                 const chosen = selection[course.label]
                 return (
-                  <fieldset key={course.label}>
+                  <fieldset key={course.label} className="min-w-0">
                     <legend className="flex w-full items-baseline justify-between gap-4">
                       <span className="font-serif text-xl text-ink">{course.label}</span>
                       <span className="text-xs text-muted">
-                        {chosen ? menuBySlug.get(chosen)?.name : 'Skipped'}
+                        {chosen.length === 0
+                          ? 'Skipped'
+                          : chosen.length === 1
+                            ? menuBySlug.get(chosen[0])?.name
+                            : `${chosen.length} selected`}
                       </span>
                     </legend>
-                    <div className="mt-3 flex gap-2.5 overflow-x-auto pb-1 [scrollbar-width:none]">
+                    <div className="-mx-6 mt-3 flex gap-2.5 overflow-x-auto px-6 pb-1 [scrollbar-width:none] md:-mx-8 md:px-8">
                       {options.map((item) => {
-                        const on = chosen === item.slug
+                        const on = chosen.includes(item.slug)
                         return (
                           <button
                             key={item.slug}
                             type="button"
                             aria-pressed={on}
-                            onClick={() => choose(course.label, item.slug)}
+                            onClick={() => toggleDish(course.label, item.slug)}
                             className={`relative w-28 shrink-0 overflow-hidden rounded-xl border text-left transition-colors ${
                               on ? 'border-ink ring-1 ring-ink' : 'border-line hover:border-ink/40'
                             }`}
@@ -268,10 +336,10 @@ export function PopularThalis() {
                       })}
                       <button
                         type="button"
-                        aria-pressed={chosen === null}
-                        onClick={() => choose(course.label, null)}
+                        aria-pressed={chosen.length === 0}
+                        onClick={() => skipCourse(course.label)}
                         className={`grid w-20 shrink-0 place-items-center rounded-xl border px-2 text-xs transition-colors ${
-                          chosen === null ? 'border-ink bg-ink text-ivory' : 'border-line text-muted hover:border-ink/40'
+                          chosen.length === 0 ? 'border-ink bg-ink text-ivory' : 'border-line text-muted hover:border-ink/40'
                         }`}
                       >
                         Skip
