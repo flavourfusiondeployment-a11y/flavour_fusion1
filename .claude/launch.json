@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "fusion-flavour", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "--", "--port", "5188", "--strictPort"], "port": 5188 },
+    { "name": "fusion-flavour-production", "runtimeExecutable": "npm", "runtimeArgs": ["run", "preview", "--", "--port", "4188", "--strictPort"], "port": 4188 }
+  ]
+}
