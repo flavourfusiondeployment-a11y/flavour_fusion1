@@ -6,7 +6,6 @@ import { CateringServices } from './components/CateringServices'
 import { WhyChooseUs } from './components/WhyChooseUs'
 import { PresentationGallery } from './components/PresentationGallery'
 import { SampleMenu } from './components/SampleMenu'
-import { FullMenu } from './components/FullMenu'
 import { SignatureExperience } from './components/SignatureExperience'
 import { QuoteWizard } from './components/QuoteWizard'
 import { WhereWeCater } from './components/WhereWeCater'
@@ -84,7 +83,6 @@ export default function App() {
           <WhyChooseUs />
           <PresentationGallery />
           <SampleMenu />
-          <FullMenu />
           <SignatureExperience />
           <QuoteWizard />
           <WhereWeCater />

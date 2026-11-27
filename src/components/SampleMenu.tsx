@@ -1,12 +1,23 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { ArrowRight, Check } from 'lucide-react'
-import { sampleMenu } from '../data/menu'
+import { ArrowRight } from 'lucide-react'
+import { fullMenu, fullMenuCategories } from '../data/fullMenu'
 import { gsap, prefersReducedMotion } from '../lib/gsap'
-import { Img } from './Img'
 import { SectionHeading } from './SectionHeading'
 import { SectionReveal } from './SectionReveal'
 
-/** Tabbed sample menu (accessible tablist with arrow-key navigation). */
+const ALL = 'all'
+
+/** Menu tabs: every category from the previous site, then an "All" tab. */
+const tabs = [
+  ...fullMenuCategories.map((c) => ({
+    slug: c.slug,
+    name: c.name,
+    items: fullMenu.filter((i) => i.categories.includes(c.slug)),
+  })),
+  { slug: ALL, name: 'All', items: fullMenu },
+]
+
+/** Tabbed menu (accessible tablist with arrow-key navigation). */
 export function SampleMenu() {
   const [active, setActive] = useState(0)
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
@@ -28,7 +39,7 @@ export function SampleMenu() {
   }, [active])
 
   const onKey = (e: KeyboardEvent) => {
-    const n = sampleMenu.length
+    const n = tabs.length
     let next = active
     if (e.key === 'ArrowRight') next = (active + 1) % n
     else if (e.key === 'ArrowLeft') next = (active - 1 + n) % n
@@ -40,7 +51,7 @@ export function SampleMenu() {
     tabRefs.current[next]?.focus()
   }
 
-  const group = sampleMenu[active]
+  const group = tabs[active]
 
   return (
     <SectionReveal id="menu" aria-labelledby="menu-title" className="py-20 md:py-28">
@@ -48,13 +59,13 @@ export function SampleMenu() {
         <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
           <SectionHeading
             id="menu-title"
-            eyebrow="Sample Menu"
+            eyebrow="Our Menu"
             title={
               <>
-                A Menu Made for <em className="text-gold-deep">Your Event.</em>
+                Everything We <em className="text-gold-deep">Cook.</em>
               </>
             }
-            intro="Grill, Curry & Wok — a flavour for every guest. Every dish below can be included in your quote."
+            intro="Our complete Indian and Indo-Chinese menu — a flavour for every guest. Every dish can be included in your catering quote."
           />
 
           <div
@@ -64,9 +75,9 @@ export function SampleMenu() {
             onKeyDown={onKey}
             className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:justify-end lg:px-0"
           >
-            {sampleMenu.map((g, i) => (
+            {tabs.map((g, i) => (
               <button
-                key={g.tab}
+                key={g.slug}
                 ref={(el) => {
                   tabRefs.current[i] = el
                 }}
@@ -82,30 +93,33 @@ export function SampleMenu() {
                     : 'border-line bg-white/60 text-charcoal hover:border-ink/40'
                 }`}
               >
-                {g.tab}
+                {g.name}
               </button>
             ))}
           </div>
         </div>
 
         <div id="menu-panel" role="tabpanel" aria-labelledby={`menu-tab-${active}`} className="mt-12 md:mt-16">
-          <ul ref={gridRef} key={group.tab} className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
+          <ul ref={gridRef} key={group.slug} className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
             {group.items.map((item) => (
-              <li key={item.name} className="group overflow-hidden rounded-[1.25rem] border border-line bg-white/70">
+              <li key={item.id} className="group overflow-hidden rounded-[1.25rem] border border-line bg-white/70">
                 <div className="aspect-[4/3] overflow-hidden bg-sand">
-                  <Img
-                    photo={item.photo}
-                    width={800}
-                    sizes="(min-width: 1024px) 31vw, (min-width: 640px) 48vw, 100vw"
-                    className="transition-transform duration-[1.4s] ease-(--ease-soft) group-hover:scale-[1.05]"
-                  />
+                  {item.image && (
+                    <img
+                      src={item.image}
+                      alt={item.name}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover transition-transform duration-[1.4s] ease-(--ease-soft) group-hover:scale-[1.05]"
+                    />
+                  )}
                 </div>
                 <div className="p-6">
-                  <h3 className="font-serif text-2xl text-ink">{item.name}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-muted">{item.desc}</p>
-                  <p className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-olive/10 px-3 py-1 text-[0.62rem] font-medium uppercase tracking-[0.18em] text-olive">
-                    <Check size={12} strokeWidth={2} aria-hidden="true" /> Included in quote
-                  </p>
+                  <div className="flex items-start justify-between gap-4">
+                    <h3 className="font-serif text-2xl text-ink">{item.name}</h3>
+                    <span className="shrink-0 pt-1 font-medium text-gold-deep">${item.price.toFixed(2)}</span>
+                  </div>
+                  <p className="mt-2 text-sm leading-relaxed text-muted">{item.description}</p>
                 </div>
               </li>
             ))}
@@ -114,8 +128,8 @@ export function SampleMenu() {
 
         <div data-reveal className="mt-12 flex flex-col items-start justify-between gap-5 border-t border-line pt-8 sm:flex-row sm:items-center">
           <p className="max-w-md text-sm leading-relaxed text-muted">
-            Representative dishes and imagery. Your final menu is composed around your event, guests and dietary
-            needs.
+            Listed prices are for individual orders. Catering is quoted per event, composed around your guests and
+            dietary needs.
           </p>
           <a href="#quote" className="btn btn-primary shrink-0">
             Build My Catering Menu <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
