@@ -7,14 +7,14 @@ const ALL = 'all'
 
 /** Complete menu carried over from the previous site, filterable by category. */
 export function FullMenu() {
-  const [active, setActive] = useState<string>(ALL)
+  const [active, setActive] = useState<string>(fullMenuCategories[0].slug)
 
   const items = useMemo(
     () => (active === ALL ? fullMenu : fullMenu.filter((i) => i.categories.includes(active))),
     [active],
   )
 
-  const chips = [{ slug: ALL, name: 'All', count: fullMenu.length }, ...fullMenuCategories]
+  const chips = [...fullMenuCategories, { slug: ALL, name: 'All', count: fullMenu.length }]
 
   return (
     <SectionReveal id="full-menu" aria-labelledby="full-menu-title" className="py-20 md:py-28">
