@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { business, whatsappHref } from '../data/business'
 import { LegalDialog, type LegalDoc } from './LegalDialog'
 import { Logo } from './Logo'
@@ -7,7 +8,7 @@ import { SOCIAL_ICON, WhatsAppIcon } from './SocialIcons'
 const COMPANY = [
   { href: '#about', label: 'About' },
   { href: '#services', label: 'Catering' },
-  { href: '#menu', label: 'Menu' },
+  { href: '/menu', label: 'Menu' },
   { href: '#services', label: 'Occasions' },
   { href: '#locations', label: 'Locations' },
 ]
@@ -67,9 +68,11 @@ export function Footer() {
             <ul className="mt-5 space-y-2.5 text-sm">
               {COMPANY.map((l) => (
                 <li key={l.label}>
-                  <a href={l.href} className={linkCls}>
-                    {l.label}
-                  </a>
+                  {l.href.startsWith('/') ? (
+                    <Link to={l.href} className={linkCls}>{l.label}</Link>
+                  ) : (
+                    <a href={l.href} className={linkCls}>{l.label}</a>
+                  )}
                 </li>
               ))}
             </ul>

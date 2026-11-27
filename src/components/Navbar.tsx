@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type Ref } from 'react'
+import { Link } from 'react-router-dom'
 import { Menu, X } from 'lucide-react'
 import { whatsappHref } from '../data/business'
 import { Logo } from './Logo'
@@ -7,7 +8,7 @@ import { WhatsAppIcon } from './SocialIcons'
 export const NAV_LINKS = [
   { href: '#hero', label: 'Home' },
   { href: '#services', label: 'Occasions' },
-  { href: '#menu', label: 'Menu' },
+  { href: '/menu', label: 'Menu' },
   { href: '#experience', label: 'Experience' },
   { href: '#gallery', label: 'Gallery' },
   { href: '#locations', label: 'Locations' },
@@ -110,12 +111,21 @@ export function Navbar() {
           <ul className="flex items-center gap-4 xl:gap-7">
             {NAV_LINKS.map((l) => (
               <li key={l.href}>
-                <a
-                  href={l.href}
-                  className="relative py-2 text-[0.8rem] tracking-[0.04em] text-charcoal transition-colors after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:origin-left after:scale-x-0 after:bg-gold after:transition-transform after:duration-500 hover:text-ink hover:after:scale-x-100"
-                >
-                  {l.label}
-                </a>
+                {l.href.startsWith('/') ? (
+                  <Link
+                    to={l.href}
+                    className="relative py-2 text-[0.8rem] tracking-[0.04em] text-charcoal transition-colors after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:origin-left after:scale-x-0 after:bg-gold after:transition-transform after:duration-500 hover:text-ink hover:after:scale-x-100"
+                  >
+                    {l.label}
+                  </Link>
+                ) : (
+                  <a
+                    href={l.href}
+                    className="relative py-2 text-[0.8rem] tracking-[0.04em] text-charcoal transition-colors after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:origin-left after:scale-x-0 after:bg-gold after:transition-transform after:duration-500 hover:text-ink hover:after:scale-x-100"
+                  >
+                    {l.label}
+                  </a>
+                )}
               </li>
             ))}
           </ul>
@@ -159,14 +169,25 @@ export function Navbar() {
           <ul className="space-y-1">
             {NAV_LINKS.map((l, i) => (
               <li key={l.href}>
-                <a
-                  ref={i === 0 ? firstLinkRef : undefined}
-                  href={l.href}
-                  onClick={() => setOpen(false)}
-                  className="block py-2 font-serif text-4xl text-ink"
-                >
-                  {l.label}
-                </a>
+                {l.href.startsWith('/') ? (
+                  <Link
+                    ref={i === 0 ? (firstLinkRef as Ref<HTMLAnchorElement>) : undefined}
+                    to={l.href}
+                    onClick={() => setOpen(false)}
+                    className="block py-2 font-serif text-4xl text-ink"
+                  >
+                    {l.label}
+                  </Link>
+                ) : (
+                  <a
+                    ref={i === 0 ? firstLinkRef : undefined}
+                    href={l.href}
+                    onClick={() => setOpen(false)}
+                    className="block py-2 font-serif text-4xl text-ink"
+                  >
+                    {l.label}
+                  </a>
+                )}
               </li>
             ))}
           </ul>
