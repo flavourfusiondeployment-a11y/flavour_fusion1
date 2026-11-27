@@ -1,6 +1,7 @@
 import { HandHeart, MapPin, Users } from 'lucide-react'
 import { business, serviceStyles } from '../data/business'
 import { photos } from '../data/images'
+import { oldSiteContent } from '../data/oldSiteContent'
 import { Img } from './Img'
 import { MotionIcon } from './MotionIcon'
 import { SectionHeading } from './SectionHeading'
@@ -8,8 +9,8 @@ import { SectionReveal } from './SectionReveal'
 
 /**
  * Brand story. Only facts confirmed in existing material are used here (cuisine, location,
- * service area, service styles, catering minimum). Add the founders' story, history or any
- * milestones once the client supplies them — do not invent them.
+ * service area, service styles, catering minimum) plus the story, history and cuisine copy
+ * carried over from the previous site (see oldSiteContent). Do not invent further claims.
  */
 export function AboutSection() {
   return (
@@ -41,6 +42,12 @@ export function AboutSection() {
               Every menu starts from one of our cuisine collections and is shaped around your guests. Catering is
               available as {serviceStyles.map((s) => s.name.toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' or $1')}.
             </p>
+            <p>{oldSiteContent.story[0]}</p>
+            <p>{oldSiteContent.story[1]}</p>
+            <p>{oldSiteContent.about.journey}</p>
+            <p>
+              {oldSiteContent.about.mission} Our values: {oldSiteContent.about.values.toLowerCase()}
+            </p>
           </div>
 
           <ul className="mt-12 grid gap-8 border-t border-line pt-10 sm:grid-cols-3">
@@ -68,6 +75,20 @@ export function AboutSection() {
               </div>
             </li>
           </ul>
+
+          <div className="mt-12 border-t border-line pt-10">
+            <h3 data-reveal className="font-serif text-2xl text-ink">
+              Cuisines we are known for
+            </h3>
+            <ul className="mt-6 grid gap-6 sm:grid-cols-2">
+              {oldSiteContent.featuredCuisines.map((c, i) => (
+                <li key={c.name} data-reveal data-reveal-delay={(i % 2) * 0.08}>
+                  <h4 className="font-serif text-lg text-ink">{c.name}</h4>
+                  <p className="mt-1 text-sm leading-relaxed text-muted">{c.desc}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       </div>
     </SectionReveal>
