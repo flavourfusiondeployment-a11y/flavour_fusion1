@@ -11,6 +11,7 @@ export const NAV_LINKS = [
   { href: '#experience', label: 'Experience' },
   { href: '#gallery', label: 'Gallery' },
   { href: '#locations', label: 'Locations' },
+  { href: '#about', label: 'About' },
   { href: '#contact', label: 'Contact' },
 ] as const
 
@@ -106,7 +107,7 @@ export function Navbar() {
         </a>
 
         <nav aria-label="Primary" className="hidden lg:block">
-          <ul className="flex items-center gap-5 xl:gap-8">
+          <ul className="flex items-center gap-4 xl:gap-7">
             {NAV_LINKS.map((l) => (
               <li key={l.href}>
                 <a
