@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ArrowRight, Check, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { whatsappHref } from '../data/business'
 import { fullMenu, type FullMenuItem } from '../data/fullMenu'
@@ -72,6 +73,13 @@ export function PopularThalis() {
     if (!thali) return
     setSelections((prev) => ({ ...prev, [thali.id]: defaultSelection(thali) }))
   }
+
+  // The builder opens with this thali and exactly the dishes picked here.
+  const builderHref = useMemo(() => {
+    if (!thali || !selection) return '/build-thali'
+    const picked = thali.courses.map((c) => selection[c.label]).filter((s): s is string => !!s)
+    return `/build-thali?thali=${thali.id}&items=${picked.join(',')}`
+  }, [thali, selection])
 
   const message = useMemo(() => {
     if (!thali || !selection) return ''
@@ -166,6 +174,18 @@ export function PopularThalis() {
 
         <div data-reveal className="mt-8 h-px overflow-hidden bg-line" aria-hidden="true">
           <span ref={barRef} className="block h-full w-1/3 bg-gold-deep transition-transform duration-200" />
+        </div>
+
+        <div data-reveal className="mt-10 flex flex-col items-start justify-between gap-5 rounded-[1.25rem] border border-line bg-white/60 p-6 sm:flex-row sm:items-center md:p-8">
+          <div>
+            <h3 className="font-serif text-2xl text-ink">Want something different?</h3>
+            <p className="mt-1 max-w-lg text-sm leading-relaxed text-muted">
+              Build your own thali from all 138 dishes on our menu, then request a quote for your event.
+            </p>
+          </div>
+          <Link to="/build-thali" className="btn btn-primary shrink-0">
+            Build your own <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
+          </Link>
         </div>
       </div>
 
@@ -270,21 +290,16 @@ export function PopularThalis() {
                   Reset to default
                 </button>
                 <div className="flex flex-col gap-3 sm:flex-row">
-                  <a
-                    href={whatsappHref(message)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn btn-primary justify-center"
-                  >
-                    Send on WhatsApp <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
-                  </a>
-                  <a href="#quote" onClick={() => setOpenId(null)} className="btn btn-ghost justify-center">
-                    Request a Quote
+                  <Link to={builderHref} className="btn btn-primary justify-center">
+                    Customise &amp; order <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
+                  </Link>
+                  <a href={whatsappHref(message)} target="_blank" rel="noreferrer" className="btn btn-ghost justify-center">
+                    Ask on WhatsApp
                   </a>
                 </div>
               </div>
               <p className="text-xs leading-relaxed text-muted">
-                Thalis are quoted per event, so no price is shown. Dishes are drawn from our regular menu.
+                Add any dish from our full menu, set your guest count and request a quote. Nothing is charged until we confirm your date.
               </p>
             </div>
           </div>
