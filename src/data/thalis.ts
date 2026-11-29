@@ -1,11 +1,11 @@
 /**
- * Customisable thalis. Every option is a dish from the real menu (see fullMenu.ts), referenced by
- * slug; the first option in each course is the default. There are no South Indian dishes on the
- * menu (no idli, dosa or sambar), so there is no South Indian thali — add those dishes to
- * fullMenu.ts first, then define a thali for them here.
+ * Ready-made thalis to start from. Every option is a dish from the catering menu
+ * (data/cateringMenu.ts, i.e. Catering_Menu.xlsx), referenced by slug; the first option in each
+ * course is the default. A thali has no price of its own: an order is priced dish by dish from
+ * the spreadsheet (see lib/order.ts). The spreadsheet has no desserts, drinks, soups or plain
+ * rice, so none of these have those courses.
  *
- * Blurbs are carried over from the previous site (flavorfusionny.com). Thalis carry no price:
- * catering and bundle pricing are quoted per event.
+ * Blurbs for Punjabi, Bengali, Chicken and Indo-Chinese come from the previous site.
  */
 export interface ThaliCourse {
   label: string
@@ -21,20 +21,22 @@ export interface Thali {
   courses: ThaliCourse[]
 }
 
+const NAANS = ['butter-naan', 'plain-naan', 'garlic-naan', 'sesame-naan', 'chilli-naan', 'zaatar-naan', 'mixed-naan']
+
 export const thalis: Thali[] = [
   {
     id: 'punjabi',
-    name: 'Punjabi Thali',
+    name: 'Punjabi Veg Thali',
     blurb:
       'Punjabi cuisine is a vibrant and flavorful culinary tradition from the Punjab region, divided between India and Pakistan.',
     image: '/popular/punjabi.avif',
     courses: [
-      { label: 'Starter', options: ['paneer-pakora', 'paneer-tikka', 'vegetarian-samosa-chat', 'aloo-tikki-chat'] },
-      { label: 'Curry', options: ['paneer-makhano', 'sarso-ka-saag', 'mutter-paneer', 'malai-kofta', 'palak-paneer'] },
-      { label: 'Dal', options: ['dal-makhani', 'dal-tadka', 'rajma', 'channa-masala'] },
-      { label: 'Bread', options: ['butter-naan', 'tandori-roti', 'garlic-naan', 'aloo-kulcha', 'tawa-roti'] },
-      { label: 'Rice', options: ['steamed-rice', 'vegetable-briyani'] },
-      { label: 'Dessert', options: ['gulab-jamun-2-pcs', 'kheer', 'rasmalai-1-pcs'] },
+      { label: 'Starter', options: ['paneer-tikka', 'mix-pakora', 'samosa', 'vegetable-cutlet', 'gobi-manchurian', 'chilli-paneer-dry'] },
+      { label: 'Curry', options: ['paneer-makhni', 'palak-paneer', 'kadhai-paneer', 'malai-kofta', 'navratan-korma', 'meethi-malai-mutter'] },
+      { label: 'Dal', options: ['dal-makhni', 'dal-tadka', 'channa-masala'] },
+      { label: 'Side', options: ['aloo-gobi-masala', 'aloo-palak'] },
+      { label: 'Bread', options: NAANS },
+      { label: 'Rice', options: ['vegetable-fried-rice'] },
     ],
   },
   {
@@ -46,16 +48,12 @@ export const thalis: Thali[] = [
     courses: [
       {
         label: 'Starter',
-        options: ['bengali-jal-muri', 'fish-fry', 'fusion-kolkata-kathi-roll-veg-chicken-egg'],
+        options: ['fish-fry-bhetki', 'fish-fry-ruhi', 'fish-fry-katla', 'fish-fry-ilish-mach', 'fish-pathuri', 'mix-pakora'],
       },
-      {
-        label: 'Main',
-        options: ['fish-curry', 'chicken-dak-banglow-kolkata-style', 'shrimp-curry', 'goat-curry'],
-      },
-      { label: 'Side', options: ['palak-dal', 'aloo-gobi-masala', 'dum-aloo', 'baingan-bharta'] },
-      { label: 'Bread', options: ['poori-2-pcs', 'plain-naan', 'tawa-roti'] },
-      { label: 'Rice', options: ['steamed-rice', 'vegetable-briyani'] },
-      { label: 'Dessert', options: ['rasgulla-2-pcs', 'rasmalai-1-pcs', 'kheer'] },
+      { label: 'Main', options: ['chicken-razalla', 'dhokar-dalna', 'channar-dalna', 'labra', 'kashmiri-aloo-dum'] },
+      { label: 'Side', options: ['moong-dal', 'cabbage-badha-gobi', 'aloo-gobi-razalla'] },
+      { label: 'Bread', options: ['plain-naan', 'butter-naan'] },
+      { label: 'Rice', options: ['vegetable-fried-rice'] },
     ],
   },
   {
@@ -65,42 +63,37 @@ export const thalis: Thali[] = [
       'Indian dishes like Butter Chicken, Chicken Biryani, Chicken Korma and Vindaloo need no introduction, as all of these are world popular.',
     image: '/popular/chicken.avif',
     courses: [
-      {
-        label: 'Starter',
-        options: ['chicken-tikka', 'chicken-sekha-kebab', 'chicken-malai-kebab', 'afghani-chicken', 'haryali-tikka'],
-      },
+      { label: 'Starter', options: ['chicken-tikka', 'chicken-pakora', 'chicken-65', 'seekh-kebab', 'chilli-chicken-dry'] },
       {
         label: 'Curry',
-        options: [
-          'butter-chicken',
-          'chicken-tikka-masala',
-          'chicken-karahi',
-          'chicken-curry',
-          'kohlahpuri-chicken',
-          'chicken-vindaloo',
-        ],
+        options: ['chicken-tikka-masala-boneless', 'chicken-curry', 'saag-chicken-boneless', 'chilli-chicken-gravy'],
       },
-      { label: 'Dal', options: ['dal-makhani', 'dal-tadka'] },
-      { label: 'Bread', options: ['garlic-naan', 'butter-naan', 'plain-naan', 'tandori-roti'] },
-      { label: 'Rice', options: ['chicken-briyani', 'steamed-rice'] },
-      { label: 'Dessert', options: ['gulab-jamun-2-pcs', 'kheer', 'mango-ice-cream'] },
+      { label: 'Dal', options: ['dal-makhni', 'dal-tadka'] },
+      { label: 'Bread', options: NAANS },
+      { label: 'Rice', options: ['chicken-briyani', 'chicken-tikka-briyani', 'chicken-fried-rice'] },
     ],
   },
   {
-    id: 'seafood',
-    name: 'Seafood Thali',
-    blurb:
-      'Indian seafood dishes are mostly prepared with heavy doses of tamarind, cardamom, cayenne, curries and complex flavor pairings.',
-    image: '/popular/seafood.jpg',
+    id: 'goat-lamb',
+    name: 'Goat & Lamb Thali',
+    blurb: 'Goat and lamb curries from the catering menu, with briyani and fresh naan.',
+    image: '/menu-images/goat-curry.avif',
     courses: [
-      { label: 'Starter', options: ['fish-fry', 'shrimp-tikka', 'whole-fish-fry'] },
+      { label: 'Starter', options: ['seekh-kebab', 'chicken-tikka', 'paneer-tikka'] },
       {
         label: 'Curry',
-        options: ['fish-curry', 'shrimp-masala', 'shrimp-curry', 'fish-masala', 'shrimp-vindallo', 'fish-sizzling'],
+        options: [
+          'goat-curry',
+          'lamb-curry',
+          'goat-vindaloo',
+          'lamb-vindaloo-boneless',
+          'lamb-roganjosh-boneless',
+          'goat-achari',
+        ],
       },
-      { label: 'Bread', options: ['garlic-naan', 'butter-naan', 'plain-naan'] },
-      { label: 'Rice', options: ['steamed-rice', 'shrimp-briyani'] },
-      { label: 'Dessert', options: ['mango-ice-cream', 'kheer', 'gulab-jamun-2-pcs'] },
+      { label: 'Dal', options: ['dal-makhni', 'dal-tadka'] },
+      { label: 'Bread', options: NAANS },
+      { label: 'Rice', options: ['goat-briyani', 'lamb-briyani', 'vegetable-fried-rice'] },
     ],
   },
   {
@@ -110,14 +103,10 @@ export const thalis: Thali[] = [
       'Veg noodles, aka vegetable noodles, is an easy-to-make Indo-Chinese dish that serves as a quick dinner or meal option.',
     image: '/popular/noodles.png',
     courses: [
-      {
-        label: 'Soup',
-        options: ['hot-sour-soup-vegetarian-chicken', 'corn-soup-vegetable-chicken', 'thai-soup'],
-      },
-      { label: 'Starter', options: ['gobi-manchurian', 'gobi-chilli', 'chilli-paneer', 'chilli-chicken'] },
-      { label: 'Noodles', options: ['haka-chow-mein', 'masala-chow-mein'] },
-      { label: 'Rice', options: ['fried-rice-vegetable', 'fried-rice-chicken', 'egg-fried-rice'] },
-      { label: 'Dessert', options: ['mango-ice-cream', 'strawberry-ice-cream'] },
+      { label: 'Starter', options: ['gobi-manchurian', 'chilli-chicken-dry', 'chilli-paneer-dry'] },
+      { label: 'Gravy', options: ['chilli-chicken-gravy'] },
+      { label: 'Noodles', options: ['hakka-noodles-veg', 'hakka-noodles-chicken'] },
+      { label: 'Rice', options: ['fried-rice', 'vegetable-fried-rice', 'chicken-fried-rice'] },
     ],
   },
 ]

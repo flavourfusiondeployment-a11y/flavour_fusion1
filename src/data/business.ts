@@ -21,7 +21,8 @@ export const business = {
   whatsapp: '15169983086',
   serviceAreas: ['Floral Park', 'Queens Village', 'Elmont', 'Bellerose', 'Queens', 'Long Island'],
   coverageStates: ['New York', 'New Jersey', 'Connecticut', 'Pennsylvania', 'Massachusetts'],
-  cateringMinimumGuests: 25,
+  /** Smallest tray on the catering menu (the 5-person briyani tray). */
+  cateringMinimumGuests: 5,
   /** Add verified profile URLs here; icons only render for links that exist. */
   social: [] as { label: 'Instagram' | 'Facebook' | 'LinkedIn'; href: string }[],
 } as const
@@ -52,6 +53,7 @@ export type EventType = (typeof eventTypes)[number]
 // ---------- Quote wizard ----------
 
 export const guestRanges = [
+  { value: '5–25', label: 'Intimate gathering' },
   { value: '25–50', label: 'Small gathering' },
   { value: '50–100', label: 'Family function' },
   { value: '100–250', label: 'Wedding / party' },
@@ -59,20 +61,13 @@ export const guestRanges = [
   { value: '500+', label: 'Grand celebration' },
 ] as const
 
-export const cuisines = [
-  'Indian',
-  'North Indian',
-  'South Indian',
-  'Indo-Chinese',
-  'Continental',
-  'Regional Specialties',
-] as const
+/** Cuisines the catering menu covers (Catering_Menu.xlsx). */
+export const cuisines = ['Indian', 'Bengali', 'Indo-Chinese'] as const
 
+/** Courses the catering menu covers. It has no desserts or drinks. */
 export const menuCategories = [
   { name: 'Starters', desc: 'Kebabs, tikkas & more' },
   { name: 'Main Course', desc: 'Curries, gravies & sabzis' },
-  { name: 'Breads', desc: 'Naan, roti & kulcha' },
-  { name: 'Rice', desc: 'Biryani & pulao' },
-  { name: 'Desserts', desc: 'Gulab jamun & more' },
-  { name: 'Beverages', desc: 'Mocktails & lassi' },
+  { name: 'Breads', desc: 'Naan by the piece' },
+  { name: 'Rice', desc: 'Briyani & fried rice' },
 ] as const

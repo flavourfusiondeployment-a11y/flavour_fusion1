@@ -2,13 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react'
 import { whatsappHref } from '../data/business'
-import { fullMenu, type FullMenuItem } from '../data/fullMenu'
+import { cateringMenu, type CateringItem } from '../data/cateringMenu'
 import { thalis, type Thali } from '../data/thalis'
 import { prefersReducedMotion } from '../lib/gsap'
+import { formatMoney, fromPriceCents } from '../lib/order'
+import { HScroll } from './HScroll'
 import { SectionHeading } from './SectionHeading'
 import { SectionReveal } from './SectionReveal'
 
-const menuBySlug = new Map<string, FullMenuItem>(fullMenu.map((i) => [i.slug, i]))
+const menuBySlug = new Map<string, CateringItem>(cateringMenu.map((i) => [i.slug, i]))
 
 /** Selection per thali: course label -> the dishes chosen for it (several allowed, empty when skipped). */
 type Selection = Record<string, string[]>
@@ -241,7 +243,7 @@ export function PopularThalis() {
           <div>
             <h3 className="font-serif text-2xl text-ink">Want something different?</h3>
             <p className="mt-1 max-w-lg text-sm leading-relaxed text-muted">
-              Build your own thali from all 138 dishes on our menu, then request a quote for your event.
+              Build your own order from our full catering menu, see the price for your group size, then request a quote for your event.
             </p>
           </div>
           <Link to="/build-thali" className="btn btn-primary shrink-0">
@@ -285,7 +287,7 @@ export function PopularThalis() {
                 Tap dishes to add or remove them. Choose as many as you like in each course.
               </p>
               {thali.courses.map((course) => {
-                const options = course.options.map((s) => menuBySlug.get(s)).filter((i): i is FullMenuItem => !!i)
+                const options = course.options.map((s) => menuBySlug.get(s)).filter((i): i is CateringItem => !!i)
                 const chosen = selection[course.label]
                 return (
                   <fieldset key={course.label} className="min-w-0">
@@ -299,7 +301,7 @@ export function PopularThalis() {
                             : `${chosen.length} selected`}
                       </span>
                     </legend>
-                    <div className="-mx-6 mt-3 flex gap-2.5 overflow-x-auto px-6 pb-1 [scrollbar-width:none] md:-mx-8 md:px-8">
+                    <HScroll label={`${course.label} dishes`} className="-mx-6 mt-3 md:-mx-8" trackClassName="gap-2.5 px-6 md:px-8">
                       {options.map((item) => {
                         const on = chosen.includes(item.slug)
                         return (
@@ -323,8 +325,12 @@ export function PopularThalis() {
                                 />
                               )}
                             </span>
-                            <span className="block min-h-[2.6rem] bg-white/70 px-2.5 py-2 text-[0.72rem] leading-tight text-charcoal">
+                            <span className="block min-h-[3.4rem] bg-white/70 px-2.5 py-2 text-[0.72rem] leading-tight text-charcoal">
                               {item.name}
+                              <span className="mt-0.5 block text-[0.64rem] text-muted">
+                                from {formatMoney(fromPriceCents(item))}
+                                {item.pricing.kind === 'piece' ? ' / pc' : ''}
+                              </span>
                             </span>
                             {on && (
                               <span className="absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded-full bg-ink text-ivory">
@@ -344,7 +350,7 @@ export function PopularThalis() {
                       >
                         Skip
                       </button>
-                    </div>
+                    </HScroll>
                   </fieldset>
                 )
               })}
@@ -367,7 +373,7 @@ export function PopularThalis() {
                 </div>
               </div>
               <p className="text-xs leading-relaxed text-muted">
-                Add any dish from our full menu, set your guest count and request a quote. Nothing is charged until we confirm your date.
+                Add any dish from our catering menu, set your guest count to see your price, then request a quote. Nothing is charged until we confirm your date.
               </p>
             </div>
           </div>

@@ -36,7 +36,7 @@ export async function POST(request: Request) {
       ...input,
       id: newOrderId(),
       baseName: baseName(input.base),
-      ...priceOrder(input.base, input.items.length, input.guests),
+      ...priceOrder(input.items, input.quantities, input.guests),
     }
 
     const token = signToken({ kind: 'quote', order } satisfies OrderToken, secret, FOURTEEN_DAYS)

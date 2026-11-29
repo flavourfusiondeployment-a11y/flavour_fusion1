@@ -1,20 +1,22 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { ArrowRight } from 'lucide-react'
-import { fullMenu, fullMenuCategories } from '../data/fullMenu'
+import { Link } from 'react-router-dom'
+import { ArrowRight, Utensils } from 'lucide-react'
+import { cateringCategories, cateringMenu } from '../data/cateringMenu'
 import { gsap, prefersReducedMotion } from '../lib/gsap'
+import { PriceList } from './PriceList'
 import { SectionHeading } from './SectionHeading'
 import { SectionReveal } from './SectionReveal'
 
 const ALL = 'all'
 
-/** Menu tabs: every category from the previous site, then an "All" tab. */
+/** Menu tabs: every category on the catering menu, then an "All" tab. */
 const tabs = [
-  ...fullMenuCategories.map((c) => ({
+  ...cateringCategories.map((c) => ({
     slug: c.slug,
     name: c.name,
-    items: fullMenu.filter((i) => i.categories.includes(c.slug)),
+    items: cateringMenu.filter((i) => i.category === c.slug),
   })),
-  { slug: ALL, name: 'All', items: fullMenu },
+  { slug: ALL, name: 'All', items: cateringMenu },
 ]
 
 /** Tabbed menu (accessible tablist with arrow-key navigation). */
@@ -59,13 +61,13 @@ export function SampleMenu() {
         <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
           <SectionHeading
             id="menu-title"
-            eyebrow="Our Menu"
+            eyebrow="Catering Menu"
             title={
               <>
-                Everything We <em className="text-gold-deep">Cook.</em>
+                Priced by the <em className="text-gold-deep">Tray.</em>
               </>
             }
-            intro="Our complete Indian and Indo-Chinese menu — a flavour for every guest. Every dish can be included in your catering quote."
+            intro="Our catering menu. Each dish is priced by tray size, so you pay for the group you are feeding."
           />
 
           <div
@@ -102,9 +104,9 @@ export function SampleMenu() {
         <div id="menu-panel" role="tabpanel" aria-labelledby={`menu-tab-${active}`} className="mt-12 md:mt-16">
           <ul ref={gridRef} key={group.slug} className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
             {group.items.map((item) => (
-              <li key={item.id} className="group overflow-hidden rounded-[1.25rem] border border-line bg-white/70">
+              <li key={item.slug} className="group flex flex-col overflow-hidden rounded-[1.25rem] border border-line bg-white/70">
                 <div className="aspect-[4/3] overflow-hidden bg-sand">
-                  {item.image && (
+                  {item.image ? (
                     <img
                       src={item.image}
                       alt={item.name}
@@ -112,14 +114,15 @@ export function SampleMenu() {
                       decoding="async"
                       className="h-full w-full object-cover transition-transform duration-[1.4s] ease-(--ease-soft) group-hover:scale-[1.05]"
                     />
+                  ) : (
+                    <div className="grid h-full w-full place-items-center text-gold-deep/50" aria-hidden="true">
+                      <Utensils size={34} strokeWidth={1.1} />
+                    </div>
                   )}
                 </div>
-                <div className="p-6">
-                  <div className="flex items-start justify-between gap-4">
-                    <h3 className="font-serif text-2xl text-ink">{item.name}</h3>
-                    <span className="shrink-0 pt-1 font-medium text-gold-deep">${item.price.toFixed(2)}</span>
-                  </div>
-                  <p className="mt-2 text-sm leading-relaxed text-muted">{item.description}</p>
+                <div className="flex flex-1 flex-col p-6">
+                  <h3 className="font-serif text-2xl text-ink">{item.name}</h3>
+                  <PriceList item={item} className="mt-4" />
                 </div>
               </li>
             ))}
@@ -128,12 +131,12 @@ export function SampleMenu() {
 
         <div data-reveal className="mt-12 flex flex-col items-start justify-between gap-5 border-t border-line pt-8 sm:flex-row sm:items-center">
           <p className="max-w-md text-sm leading-relaxed text-muted">
-            Listed prices are for individual orders. Catering is quoted per event, composed around your guests and
-            dietary needs.
+            Trays are priced for the number of people they serve. For other group sizes we combine trays, and your
+            exact total is shown before you send a request.
           </p>
-          <a href="#quote" className="btn btn-primary shrink-0">
-            Build My Catering Menu <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
-          </a>
+          <Link to="/build-thali" className="btn btn-primary shrink-0">
+            Build My Catering Order <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
+          </Link>
         </div>
       </div>
     </SectionReveal>

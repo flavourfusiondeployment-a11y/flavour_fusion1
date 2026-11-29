@@ -9,18 +9,22 @@ const row = (label: string, value: string) =>
 
 /** The order as an HTML table, used in emails and on the approval page. */
 export function summaryHtml(o: PricedOrder): string {
-  const dishes = o.items.map((s) => `<li>${esc(dishName(s))}</li>`).join('')
+  const dishes = `<table style="border-collapse:collapse;font-size:13px;width:100%">${o.lines
+    .map(
+      (l) =>
+        `<tr><td style="padding:3px 12px 3px 0">${esc(dishName(l.slug))}<br><span style="color:#6a645b;font-size:12px">${esc(l.detail)}</span></td><td style="padding:3px 0;text-align:right;vertical-align:top;white-space:nowrap">${formatMoney(l.cents)}</td></tr>`,
+    )
+    .join('')}</table>`
   return `<table style="border-collapse:collapse;font-size:14px;line-height:1.5">
 ${row('Order', esc(o.id))}
-${row('Thali', esc(o.baseName))}
-${row('Dishes', `<ul style="margin:0;padding-left:18px">${dishes}</ul>`)}
+${row('Started from', esc(o.baseName))}
+${row('Dishes', dishes)}
 ${row('Guests', String(o.guests))}
 ${row('Event', `${esc(o.eventType)} on ${esc(o.eventDate)}`)}
 ${row('Service', esc(o.serviceStyle))}
 ${row('Location', esc(o.location))}
-${o.notes ? row('Notes', esc(o.notes).replace(/\n/g, '<br>')) : ''}
+${o.notes ? row('Notes', esc(o.notes).split('\n').join('<br>')) : ''}
 ${row('Contact', `${esc(o.name)} · ${esc(o.email)} · ${esc(o.phone)}`)}
-${row('Per guest', formatMoney(o.perGuestCents))}
 ${row('Total', `<strong>${formatMoney(o.totalCents)}</strong>`)}
 ${row('Deposit', formatMoney(o.depositCents))}
 ${row('Balance', formatMoney(o.balanceCents))}

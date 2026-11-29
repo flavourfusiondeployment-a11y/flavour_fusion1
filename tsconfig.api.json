@@ -17,5 +17,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["api", "src/lib/order.ts", "src/data/business.ts", "src/data/fullMenu.ts", "src/data/pricing.ts", "src/data/thalis.ts"]
+  "include": ["api", "src/lib/order.ts", "src/data/business.ts", "src/data/cateringMenu.ts", "src/data/pricing.ts", "src/data/thalis.ts"]
 }

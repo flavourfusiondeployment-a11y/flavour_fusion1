@@ -9,13 +9,12 @@ interface OrderSummary {
   id: string
   name: string
   baseName: string
-  dishes: string[]
+  lines: { name: string; detail: string; cents: number }[]
   guests: number
   eventType: string
   eventDate: string
   serviceStyle: string
   location: string
-  perGuestCents: number
   totalCents: number
   depositCents: number
   balanceCents: number
@@ -112,9 +111,15 @@ export default function PayPage() {
                 {load.order.eventType} on {load.order.eventDate} · {load.order.guests} guests · {load.order.serviceStyle}
               </p>
 
-              <ul className="mt-6 grid gap-x-6 gap-y-1 text-sm text-charcoal sm:grid-cols-2">
-                {load.order.dishes.map((d, i) => (
-                  <li key={`${d}-${i}`} className="before:mr-2 before:text-gold-deep before:content-['•']">{d}</li>
+              <ul className="mt-6 divide-y divide-line text-sm">
+                {load.order.lines.map((l, i) => (
+                  <li key={`${l.name}-${i}`} className="flex items-start justify-between gap-4 py-2.5">
+                    <span>
+                      <span className="block text-charcoal">{l.name}</span>
+                      <span className="block text-xs text-muted">{l.detail}</span>
+                    </span>
+                    <span className="shrink-0 font-medium text-ink">{formatMoney(l.cents)}</span>
+                  </li>
                 ))}
               </ul>
 

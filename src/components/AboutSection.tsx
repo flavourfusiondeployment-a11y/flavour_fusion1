@@ -1,5 +1,6 @@
 import { Mail, MapPin, Phone } from 'lucide-react'
 import { business } from '../data/business'
+import { cateringMenu } from '../data/cateringMenu'
 import { photos } from '../data/images'
 import { Img } from './Img'
 import { SectionReveal } from './SectionReveal'
@@ -7,8 +8,8 @@ import { SectionReveal } from './SectionReveal'
 const STATS = [
   { value: '2003', label: 'Founded' },
   { value: '2', label: 'Cuisines' },
-  { value: '138', label: 'Dishes' },
-  { value: '25+', label: 'Min. Guests' },
+  { value: String(cateringMenu.length), label: 'Dishes' },
+  { value: `${business.cateringMinimumGuests}+`, label: 'Min. Guests' },
 ]
 
 const VALUES = [

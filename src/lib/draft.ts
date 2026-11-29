@@ -1,4 +1,4 @@
-import { fullMenu } from '../data/fullMenu'
+import { cateringMenu } from '../data/cateringMenu'
 import { thalis } from '../data/thalis'
 import { CUSTOM_BASE, thaliDefaultItems } from './order'
 
@@ -29,7 +29,7 @@ export interface QuoteDraft {
 }
 
 const KEY = 'ff:quote-draft'
-const menuSlugs = new Set(fullMenu.map((i) => i.slug))
+const menuSlugs = new Set(cateringMenu.map((i) => i.slug))
 
 export function saveDraft(draft: QuoteDraft) {
   try {
@@ -62,10 +62,10 @@ export function guestsFromRange(range: string): number {
   return Number.isFinite(n) && n > 0 ? n : 0
 }
 
-/** Wizard cuisines that have a thali behind them. Others (South Indian, Continental, ...) have no dishes on the menu. */
+/** Wizard cuisines that have a thali behind them. */
 const CUISINE_THALI: Record<string, string> = {
   Indian: 'punjabi',
-  'North Indian': 'punjabi',
+  Bengali: 'bengali',
   'Indo-Chinese': 'indo-chinese',
 }
 
@@ -74,15 +74,14 @@ export const unservedCuisines = (cuisines: string[]) => cuisines.filter((c) => !
 /** Which wizard "menu" choice each thali course answers. */
 const COURSE_MENU: Record<string, string> = {
   Starter: 'Starters',
-  Soup: 'Starters',
   Curry: 'Main Course',
   Main: 'Main Course',
+  Gravy: 'Main Course',
   Dal: 'Main Course',
   Side: 'Main Course',
   Noodles: 'Main Course',
   Bread: 'Breads',
   Rice: 'Rice',
-  Dessert: 'Desserts',
 }
 
 /**
@@ -103,7 +102,6 @@ export function suggestFromWizard(cuisines: string[], menu: string[]): { base: s
       if (wanted && menu.includes(wanted) && dish) items.push(dish)
     }
   }
-  if (menu.includes('Beverages')) items.push('mango-lassi')
 
   const unique = [...new Set(items)]
   const base = bases.length === 1 ? bases[0] : CUSTOM_BASE
